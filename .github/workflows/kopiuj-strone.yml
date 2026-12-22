@@ -73,7 +73,7 @@ jobs:
                   print('BLAD',url,e); continue
               path=local_path(final)
               if urllib.parse.urlparse(final).netloc!=HOST:
-                  external[url]='/'+path; external[final]='/'+path
+                  external[url]=path; external[final]=path
               os.makedirs(os.path.dirname(path) or '.',exist_ok=True)
               with open(path,'wb') as f: f.write(data)
               saved[url]=path
@@ -87,6 +87,7 @@ jobs:
                   for m in re.findall(r'url\(\s*["\']?([^)"\']+)',text): enqueue(m,final)
                   for m in re.findall(r'["\'`](/[A-Za-z0-9_\-./%]+\.(?:css|js|mjs|json|png|jpg|jpeg|webp|avif|gif|svg|ico|woff2?|ttf|otf|mp4|webm|pdf))(?:\?[^"\'`]*)?["\'`]',text): enqueue(m,final)
                   for m in re.findall(r'https?://[^"\'\s<>]+?\.(?:png|jpg|jpeg|webp|avif|gif|svg|ico|woff2?|ttf|otf|mp4|webm)(?:\?[^"\'\s<>]*)?',text): enqueue(m,final)
+          BASE_SCRIPT='<script>document.write(\'<base href="\'+(location.hostname.endsWith("github.io")?"/a-termica-site/":"/")+\'">\')</script>'
           FORM_SCRIPT='''<script>(function(){var OLD='kontakt@'+'actermica.pl',NEW='kontakt@ac-termica.pl';function fix(){document.querySelectorAll('a[href^="mailto:"]').forEach(function(a){if(a.getAttribute('href').indexOf(OLD)>-1)a.setAttribute('href','mailto:'+NEW)});var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);var n;while(n=w.nextNode()){if(n.nodeValue&&n.nodeValue.indexOf(OLD)>-1)n.nodeValue=n.nodeValue.split(OLD).join(NEW)}}if(document.body){fix();new MutationObserver(fix).observe(document.body,{childList:true,subtree:true,characterData:true})}document.addEventListener('submit',function(ev){var f=ev.target;if(!f||f.tagName!=='FORM')return;ev.preventDefault();ev.stopPropagation();var data={_subject:'Nowe zapytanie ze strony a-termica.pl',_template:'table',_captcha:'false'};var fd=new FormData(f);fd.forEach(function(v,k){if(v)data[k]=v});f.querySelectorAll('input,select,textarea').forEach(function(el,i){var v=(el.value||'').trim();if(!v)return;var lab='';var wrap=el.closest('div');if(wrap){var l=wrap.querySelector('label');if(l)lab=l.textContent.trim()}var key=el.name||lab||('pole_'+(i+1));if(!data[key])data[key]=v});var btn=f.querySelector('button[type="submit"],button:not([type])');var old=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='Wysylanie...'}var st=f.querySelector('[data-form-status]');if(!st){st=document.createElement('p');st.setAttribute('data-form-status','');st.style.marginTop='12px';f.appendChild(st)}st.textContent='';fetch('https://formsubmit.co/ajax/'+NEW,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(data)}).then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})}) .then(function(res){if(res.ok&&(res.j.success===true||res.j.success==='true')){st.textContent='Dziekujemy! Wiadomosc zostala wyslana. Skontaktujemy sie wkrotce.';st.style.color='green';f.reset()}else{throw new Error((res.j&&res.j.message)||'Blad wysylki')}}).catch(function(e){st.textContent='Nie udalo sie wyslac wiadomosci. Napisz prosze na '+NEW+' lub zadzwon.';st.style.color='red'}).finally(function(){if(btn){btn.disabled=false;btn.textContent=old}})},true)})();</script>'''
           for root,dirs,files in os.walk('.'):
               if '.git' in root.split(os.sep) or '.github' in root.split(os.sep): continue
@@ -100,8 +101,14 @@ jobs:
                   t=t.replace('https://actermica.lovable.app','https://a-termica.pl')
                   t=t.replace('http://actermica.lovable.app','https://a-termica.pl')
                   for u,lp in external.items(): t=t.replace(u,lp)
-                  if fn.endswith('.html') and 'formsubmit.co/ajax' not in t:
-                      t=t.replace('</body>',FORM_SCRIPT+'</body>') if '</body>' in t else t+FORM_SCRIPT
+                  t=re.sub(r'(["\'`(=])/(assets|images|__l5e)/',r'\1\2/',t)
+                  t=re.sub(r'(["\'`])/(favicon[^"\'`]*|robots\.txt|sitemap\.xml)',r'\1\2',t)
+                  if fn.endswith('.html'):
+                      t=re.sub(r'(href=["\'])/(?![/"\'])',r'\1',t)
+                      if 'a-termica-site/' not in t:
+                          t=re.sub(r'(<head[^>]*>)',r'\1'+BASE_SCRIPT,t,count=1)
+                      if 'formsubmit.co/ajax' not in t:
+                          t=t.replace('</body>',FORM_SCRIPT+'</body>') if '</body>' in t else t+FORM_SCRIPT
                   if t!=orig: open(p,'w',encoding='utf-8').write(t)
           if os.path.exists('index.html'):
               shutil.copyfile('index.html','404.html')
