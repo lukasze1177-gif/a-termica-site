@@ -1,1 +1,0 @@
-import{j as r}from"./index-5a8tcRPj.js";function a({className:s=""}){return r.jsxs("div",{className:`orbit3d ${s}`,"aria-hidden":"true",children:[r.jsx("span",{className:"orbit-ring orbit-ring-a"}),r.jsx("span",{className:"orbit-ring orbit-ring-b"}),r.jsx("span",{className:"orbit-ring orbit-ring-c"}),r.jsx("span",{className:"orbit-core"})]})}export{a as O};
