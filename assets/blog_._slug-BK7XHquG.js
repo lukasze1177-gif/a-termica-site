@@ -1,0 +1,1 @@
+import{j as o,L as r}from"./index-5a8tcRPj.js";const t=()=>o.jsxs("div",{className:"mx-auto max-w-3xl px-5 py-24",children:[o.jsx("h1",{className:"text-3xl font-bold",children:"Nie udało się wczytać artykułu"}),o.jsx(r,{to:"/blog",className:"text-primary",children:"Wróć do bloga"})]});export{t as errorComponent};
