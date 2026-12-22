@@ -3,4 +3,4 @@ Allow: /
 Disallow: /panel
 Disallow: /auth
 
-Sitemap: https://a-termica.pl/sitemap.xml
+Sitemap: https://ac-termica.pl/sitemap.xml
