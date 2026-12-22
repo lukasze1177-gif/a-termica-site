@@ -1,0 +1,52 @@
+name: Panel CMS pod domena
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/panel.yml'
+  workflow_run:
+    workflows: ['Poprawki mapa formularz panel']
+    types: [completed]
+permissions:
+  contents: write
+jobs:
+  panel:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Zapisz panel CMS pod /panel/
+        shell: bash
+        run: |
+          cat > /tmp/panel.py <<'PY'
+          import glob, re, os, base64, json
+          sb_url=''; sb_key=''
+          for p in glob.glob('**/*.js',recursive=True):
+              if '.git' in p: continue
+              t=open(p,encoding='utf-8',errors='ignore').read()
+              for jwt in re.findall(r'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+',t):
+                  try:
+                      payload=jwt.split('.')[1]; payload+='='*(-len(payload)%4)
+                      data=json.loads(base64.urlsafe_b64decode(payload))
+                      if data.get('role')=='anon':
+                          sb_key=jwt
+                          if data.get('iss'): sb_url=data['iss'].replace('/auth/v1','')
+                  except Exception: pass
+          print('Supabase:',sb_url,bool(sb_key))
+          wf=open('.github/workflows/poprawki.yml',encoding='utf-8').read()
+          m=re.search(r"cat > /tmp/panel\.html <<'HTML'\n(.*?)\n\s*HTML\n",wf,re.S)
+          if not (sb_url and sb_key and m):
+              raise SystemExit('Brak konfiguracji Supabase lub szablonu panelu')
+          html=m.group(1).replace('__SB_URL__',sb_url).replace('__SB_KEY__',sb_key)
+          for d in ['panel','panel/teksty','panel/blog','panel/galeria','panel/kontakt','auth']:
+              os.makedirs(d,exist_ok=True)
+              open(d+'/index.html','w',encoding='utf-8').write(html)
+          print('Panel zapisany')
+          PY
+          python3 /tmp/panel.py
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          if git diff --cached --quiet; then echo 'Brak zmian'; else git commit -m 'Panel CMS pod domena ac-termica.pl/panel' && git push; fi
