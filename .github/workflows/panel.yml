@@ -5,7 +5,7 @@ on:
     paths:
       - '.github/workflows/panel.yml'
   workflow_run:
-    workflows: ['Poprawki mapa formularz panel']
+    workflows: ['Poprawki mapa formularz panel', 'Kopiuj strone z Lovable']
     types: [completed]
 permissions:
   contents: write
@@ -17,51 +17,33 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Zapisz panel CMS pod /panel/
+      - name: Panel CMS, logowanie i nawigacja
         shell: bash
         run: |
-          UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36'
-          mkdir -p /tmp/lv
-          i=0
-          for page in 'https://actermica.lovable.app/' 'https://actermica.lovable.app/panel' 'https://actermica.lovable.app/auth'; do
-            i=$((i+1)); curl -sL --compressed -A "$UA" "$page" -o "/tmp/lv/page$i.html" || true
-            grep -aoE '(src|href)="[^"]+\.(js|mjs)[^"]*"' "/tmp/lv/page$i.html" | sed -E 's/^(src|href)="//;s/"$//' | sort -u > /tmp/lv/urls.txt || true
-            while read -r u; do
-              case "$u" in http*) full="$u";; /*) full="https://actermica.lovable.app$u";; *) full="https://actermica.lovable.app/$u";; esac
-              curl -sL --compressed -A "$UA" "$full" -o "/tmp/lv/$(echo "$full" | md5sum | cut -d' ' -f1).js" || true
-            done < /tmp/lv/urls.txt
-          done
-          ls -la /tmp/lv | head -30
           cat > /tmp/panel.py <<'PY'
-          import glob, re, os, base64, json
-          sb_url=''; sb_key=''; texts=[]
-          for p in glob.glob('**/*.js',recursive=True)+glob.glob('/tmp/lv/*'):
-              if '.git' not in p:
-                  texts.append(open(p,encoding='utf-8',errors='ignore').read())
-          for t in texts:
-              for jwt in re.findall(r'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+',t):
-                  try:
-                      payload=jwt.split('.')[1]; payload+='='*(-len(payload)%4)
-                      data=json.loads(base64.urlsafe_b64decode(payload))
-                      if data.get('role')=='anon':
-                          sb_key=jwt
-                          if data.get('iss'): sb_url=data['iss'].replace('/auth/v1','')
-                  except Exception: pass
-              m=re.search(r'https://[a-z0-9-]+\.supabase\.co',t)
-              if m and not sb_url: sb_url=m.group(0)
-          print('Supabase:',sb_url,bool(sb_key),'plikow',len(texts))
+          import re, os, glob
+          sb_url='https://c--470cc42d-de49-4a41-a613-28cae42b8639-prod.lovable.cloud'
+          sb_key='sb_publishable_Q6qPvv-zoVVWzfLj4C8yNA_GPi-7xop'
           wf=open('.github/workflows/poprawki.yml',encoding='utf-8').read()
           m=re.search(r"cat > /tmp/panel\.html <<'HTML'\n(.*?)\n\s*HTML\n",wf,re.S)
-          if not (sb_url and sb_key and m):
-              raise SystemExit('Brak konfiguracji Supabase lub szablonu panelu')
+          if not m:
+              raise SystemExit('Brak szablonu panelu')
           html=m.group(1).replace('__SB_URL__',sb_url).replace('__SB_KEY__',sb_key)
           for d in ['panel','panel/teksty','panel/blog','panel/galeria','panel/kontakt','auth']:
               os.makedirs(d,exist_ok=True)
               open(d+'/index.html','w',encoding='utf-8').write(html)
-          print('Panel zapisany')
+          nav="""<script id="ac-nav-fix">document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a)return;var h=a.getAttribute('href');if(!h||h[0]==='#'||h.indexOf('mailto:')===0||h.indexOf('tel:')===0||a.target==='_blank')return;try{var u=new URL(h,location.href);if(u.origin===location.origin&&u.pathname!==location.pathname){e.preventDefault();e.stopPropagation();location.assign(u.href);}}catch(_){}},true);</script>"""
+          count=0
+          for p in glob.glob('**/*.html',recursive=True):
+              if '.git' in p or p.startswith('panel/') or p.startswith('auth/'): continue
+              t=open(p,encoding='utf-8',errors='ignore').read()
+              if 'ac-nav-fix' in t: continue
+              t=t.replace('</body>',nav+'</body>',1) if '</body>' in t else t+nav
+              open(p,'w',encoding='utf-8').write(t); count+=1
+          print('Panel zapisany, nawigacja w',count,'plikach')
           PY
           python3 /tmp/panel.py
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A
-          if git diff --cached --quiet; then echo 'Brak zmian'; else git commit -m 'Panel CMS pod domena ac-termica.pl/panel' && git push; fi
+          if git diff --cached --quiet; then echo 'Brak zmian'; else git commit -m 'Panel CMS logowanie adminow i nawigacja SPA' && git push; fi
