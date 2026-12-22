@@ -32,18 +32,22 @@ jobs:
           for d in ['panel','panel/teksty','panel/blog','panel/galeria','panel/kontakt','auth']:
               os.makedirs(d,exist_ok=True)
               open(d+'/index.html','w',encoding='utf-8').write(html)
-          nav="""<script id="ac-nav-fix">document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a)return;var h=a.getAttribute('href');if(!h||h[0]==='#'||h.indexOf('mailto:')===0||h.indexOf('tel:')===0||a.target==='_blank')return;try{var u=new URL(h,location.href);if(u.origin===location.origin&&u.pathname!==location.pathname){e.preventDefault();e.stopPropagation();location.assign(u.href);}}catch(_){}},true);</script>"""
+          nav="""<script id="ac-nav-fix2">document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a)return;var h=a.getAttribute('href');if(!h||h[0]==='#'||h.indexOf('mailto:')===0||h.indexOf('tel:')===0||a.target==='_blank')return;var routes=['uslugi','realizacje','o-nas','blog','kontakt','panel','auth'];var clean=h.replace(/^\.\//,'');var first=clean.split('/')[0].split('?')[0].split('#')[0];try{var u=(h[0]!=='/'&&h.indexOf('http')!==0&&routes.indexOf(first)>=0)?new URL('/'+clean,location.href):new URL(h,location.href);if(u.origin===location.origin&&u.pathname!==location.pathname){e.preventDefault();e.stopPropagation();location.assign(u.href);}}catch(_){}},true);</script>"""
           count=0
           for p in glob.glob('**/*.html',recursive=True):
               if '.git' in p or p.startswith('panel/') or p.startswith('auth/'): continue
               t=open(p,encoding='utf-8',errors='ignore').read()
-              if 'ac-nav-fix' in t: continue
+              orig=t
+              t=re.sub(r'<script id="ac-nav-fix2?">.*?</script>','',t,flags=re.S)
+              t=re.sub(r'href="(?:\./)?(uslugi|realizacje|o-nas|blog|kontakt|panel|auth)/?"',r'href="/\1/"',t)
+              t=re.sub(r'href="/(uslugi|realizacje|o-nas|blog|kontakt|panel|auth)"',r'href="/\1/"',t)
               t=t.replace('</body>',nav+'</body>',1) if '</body>' in t else t+nav
-              open(p,'w',encoding='utf-8').write(t); count+=1
+              if t!=orig:
+                  open(p,'w',encoding='utf-8').write(t); count+=1
           print('Panel zapisany, nawigacja w',count,'plikach')
           PY
           python3 /tmp/panel.py
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A
-          if git diff --cached --quiet; then echo 'Brak zmian'; else git commit -m 'Panel CMS logowanie adminow i nawigacja SPA' && git push; fi
+          if git diff --cached --quiet; then echo 'Brak zmian'; else git commit -m 'Nawigacja SPA bezwzgledne trasy menu' && git push; fi
