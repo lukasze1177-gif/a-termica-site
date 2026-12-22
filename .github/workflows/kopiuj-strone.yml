@@ -1,0 +1,117 @@
+name: Kopiuj strone z Lovable
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/kopiuj-strone.yml'
+permissions:
+  contents: write
+jobs:
+  kopiuj:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pobierz strone i zapisz kopie statyczna
+        shell: bash
+        run: |
+          cat > /tmp/kopiuj.py <<'PY'
+          import os, re, shutil, sys, urllib.parse, urllib.request
+          from collections import deque
+          BASE='https://actermica.lovable.app'
+          HOST=urllib.parse.urlparse(BASE).netloc
+          OLD_EMAIL='kontakt@'+'actermica.pl'
+          NEW_EMAIL='kontakt@ac-termica.pl'
+          TEXT_EXT={'.html','.css','.js','.mjs','.json','.xml','.txt','.svg','.map'}
+          ASSET_EXT={'.css','.js','.mjs','.json','.xml','.txt','.svg','.png','.jpg','.jpeg','.webp','.avif','.gif','.ico','.woff','.woff2','.ttf','.otf','.mp4','.webm','.pdf','.map'}
+          keep={'.git','.github','README.md','CNAME'}
+          for name in os.listdir('.'):
+              if name in keep: continue
+              shutil.rmtree(name) if os.path.isdir(name) else os.remove(name)
+          def fetch(url):
+              req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0 a-termica-site-copy'})
+              with urllib.request.urlopen(req,timeout=60) as r:
+                  return r.read(), r.headers.get_content_type(), r.geturl()
+          def clean(url):
+              p=urllib.parse.urlparse(url)
+              return urllib.parse.urlunparse((p.scheme,p.netloc,p.path,'',p.query,''))
+          seeds=[BASE+'/',BASE+'/robots.txt',BASE+'/sitemap.xml',BASE+'/favicon.ico']
+          try:
+              sm,_,_=fetch(BASE+'/sitemap.xml')
+              seeds += re.findall(r'<loc>([^<]+)</loc>',sm.decode('utf-8','ignore'))
+          except Exception as e:
+              print('sitemap:',e)
+          queue=deque(clean(u) for u in seeds)
+          seen=set(); saved={}; external={}
+          def local_path(url):
+              p=urllib.parse.urlparse(url)
+              path=urllib.parse.unquote(p.path)
+              if p.netloc!=HOST:
+                  return 'assets/external/'+p.netloc+path
+              if path in ('','/'): return 'index.html'
+              ext=os.path.splitext(path)[1].lower()
+              if ext in ASSET_EXT: return path.lstrip('/')
+              return path.strip('/')+'/index.html'
+          def enqueue(raw,base):
+              if not raw: return
+              raw=raw.strip().strip('"\'')
+              if raw.startswith(('mailto:','tel:','data:','javascript:','#')): return
+              url=clean(urllib.parse.urljoin(base,raw))
+              p=urllib.parse.urlparse(url)
+              if p.scheme not in ('http','https'): return
+              ext=os.path.splitext(p.path)[1].lower()
+              if p.netloc==HOST:
+                  if url not in seen: queue.append(url)
+              elif ext in {'.png','.jpg','.jpeg','.webp','.avif','.gif','.svg','.ico','.woff','.woff2','.ttf','.otf','.mp4','.webm'}:
+                  if url not in seen: queue.append(url)
+          while queue and len(seen)<1500:
+              url=queue.popleft()
+              if url in seen: continue
+              seen.add(url)
+              try:
+                  data,ctype,final=fetch(url)
+              except Exception as e:
+                  print('BLAD',url,e); continue
+              path=local_path(final)
+              if urllib.parse.urlparse(final).netloc!=HOST:
+                  external[url]='/'+path; external[final]='/'+path
+              os.makedirs(os.path.dirname(path) or '.',exist_ok=True)
+              with open(path,'wb') as f: f.write(data)
+              saved[url]=path
+              print('OK',url,'->',path,len(data))
+              ext=os.path.splitext(path)[1].lower()
+              if ext in TEXT_EXT or 'text' in ctype or 'javascript' in ctype or 'json' in ctype:
+                  text=data.decode('utf-8','ignore')
+                  for m in re.findall(r'(?:src|href|poster|data-src)=["\']([^"\']+)["\']',text): enqueue(m,final)
+                  for m in re.findall(r'srcset=["\']([^"\']+)["\']',text):
+                      for part in m.split(','): enqueue(part.strip().split(' ')[0],final)
+                  for m in re.findall(r'url\(\s*["\']?([^)"\']+)',text): enqueue(m,final)
+                  for m in re.findall(r'["\'`](/[A-Za-z0-9_\-./%]+\.(?:css|js|mjs|json|png|jpg|jpeg|webp|avif|gif|svg|ico|woff2?|ttf|otf|mp4|webm|pdf))(?:\?[^"\'`]*)?["\'`]',text): enqueue(m,final)
+                  for m in re.findall(r'https?://[^"\'\s<>]+?\.(?:png|jpg|jpeg|webp|avif|gif|svg|ico|woff2?|ttf|otf|mp4|webm)(?:\?[^"\'\s<>]*)?',text): enqueue(m,final)
+          FORM_SCRIPT='''<script>(function(){var OLD='kontakt@'+'actermica.pl',NEW='kontakt@ac-termica.pl';function fix(){document.querySelectorAll('a[href^="mailto:"]').forEach(function(a){if(a.getAttribute('href').indexOf(OLD)>-1)a.setAttribute('href','mailto:'+NEW)});var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);var n;while(n=w.nextNode()){if(n.nodeValue&&n.nodeValue.indexOf(OLD)>-1)n.nodeValue=n.nodeValue.split(OLD).join(NEW)}}if(document.body){fix();new MutationObserver(fix).observe(document.body,{childList:true,subtree:true,characterData:true})}document.addEventListener('submit',function(ev){var f=ev.target;if(!f||f.tagName!=='FORM')return;ev.preventDefault();ev.stopPropagation();var data={_subject:'Nowe zapytanie ze strony a-termica.pl',_template:'table',_captcha:'false'};var fd=new FormData(f);fd.forEach(function(v,k){if(v)data[k]=v});f.querySelectorAll('input,select,textarea').forEach(function(el,i){var v=(el.value||'').trim();if(!v)return;var lab='';var wrap=el.closest('div');if(wrap){var l=wrap.querySelector('label');if(l)lab=l.textContent.trim()}var key=el.name||lab||('pole_'+(i+1));if(!data[key])data[key]=v});var btn=f.querySelector('button[type="submit"],button:not([type])');var old=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='Wysylanie...'}var st=f.querySelector('[data-form-status]');if(!st){st=document.createElement('p');st.setAttribute('data-form-status','');st.style.marginTop='12px';f.appendChild(st)}st.textContent='';fetch('https://formsubmit.co/ajax/'+NEW,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(data)}).then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})}) .then(function(res){if(res.ok&&(res.j.success===true||res.j.success==='true')){st.textContent='Dziekujemy! Wiadomosc zostala wyslana. Skontaktujemy sie wkrotce.';st.style.color='green';f.reset()}else{throw new Error((res.j&&res.j.message)||'Blad wysylki')}}).catch(function(e){st.textContent='Nie udalo sie wyslac wiadomosci. Napisz prosze na '+NEW+' lub zadzwon.';st.style.color='red'}).finally(function(){if(btn){btn.disabled=false;btn.textContent=old}})},true)})();</script>'''
+          for root,dirs,files in os.walk('.'):
+              if '.git' in root.split(os.sep) or '.github' in root.split(os.sep): continue
+              for fn in files:
+                  p=os.path.join(root,fn)
+                  if os.path.splitext(fn)[1].lower() not in TEXT_EXT: continue
+                  try: t=open(p,encoding='utf-8').read()
+                  except Exception: continue
+                  orig=t
+                  t=t.replace(OLD_EMAIL,NEW_EMAIL)
+                  t=t.replace('https://actermica.lovable.app','https://a-termica.pl')
+                  t=t.replace('http://actermica.lovable.app','https://a-termica.pl')
+                  for u,lp in external.items(): t=t.replace(u,lp)
+                  if fn.endswith('.html') and 'formsubmit.co/ajax' not in t:
+                      t=t.replace('</body>',FORM_SCRIPT+'</body>') if '</body>' in t else t+FORM_SCRIPT
+                  if t!=orig: open(p,'w',encoding='utf-8').write(t)
+          if os.path.exists('index.html'):
+              shutil.copyfile('index.html','404.html')
+          open('.nojekyll','w').close()
+          print('Zapisano plikow:',len(saved))
+          if not os.path.exists('index.html') or os.path.getsize('index.html')<1000:
+              sys.exit('Brak poprawnej strony glownej')
+          PY
+          python3 /tmp/kopiuj.py
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          if git diff --cached --quiet; then echo 'Brak zmian'; else git commit -m 'Kopia statyczna strony AC Termica z Lovable' && git push; fi
