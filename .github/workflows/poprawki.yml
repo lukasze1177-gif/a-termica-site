@@ -1,0 +1,38 @@
+name: Poprawki mapa formularz panel
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/poprawki.yml'
+  workflow_run:
+    workflows: ['Favicon i ikony strony']
+    types: [completed]
+permissions:
+  contents: write
+jobs:
+  poprawki:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Dopisz skrypt mapy formularza i panelu
+        shell: bash
+        run: |
+          cat > /tmp/poprawki.py <<'PY'
+          import glob, re
+          SCRIPT='''<script data-poprawki>(function(){function mapa(){var m=document.querySelector('[aria-label="Mapa okolicy AC Termica"]');if(m&&!m.querySelector('iframe')){m.innerHTML='<iframe title="Mapa dojazdu AC Termica" src="https://www.google.com/maps?q=Skidelska%2020%2C%2015-109%20Bialystok&z=15&output=embed" width="100%" height="100%" style="border:0;min-height:420px;display:block" loading="lazy" allowfullscreen></iframe>'}}var iv=setInterval(mapa,500);setTimeout(function(){clearInterval(iv)},60000);mapa();if(location.pathname.indexOf('/auth')===0){document.addEventListener('click',function(ev){var b=ev.target.closest('button');if(b&&b.textContent.indexOf('Lovable')>-1){ev.preventDefault();ev.stopImmediatePropagation();location.href='https://actermica.lovable.app/panel'}},true)}document.addEventListener('submit',function(ev){var f=ev.target;if(!f||f.tagName!=='FORM')return;if(location.pathname.indexOf('/panel')===0||location.pathname.indexOf('/auth')===0)return;ev.preventDefault();ev.stopImmediatePropagation();var lines=[];f.querySelectorAll('input,select,textarea').forEach(function(el){var v=(el.value||'').trim();if(!v)return;var lab=el.name||'Pole';var wrap=el.closest('div');if(wrap){var l=wrap.querySelector('label');if(l)lab=l.textContent.trim()}lines.push(lab+': '+v)});var st=f.querySelector('[data-form-status]');if(!st){st=document.createElement('p');st.setAttribute('data-form-status','');st.style.marginTop='12px';f.appendChild(st)}st.textContent='Otwieramy program pocztowy z gotowa wiadomoscia do kontakt@ac-termica.pl - wystarczy kliknac Wyslij. Telefon: 791 932 008.';st.style.color='green';location.href='mailto:kontakt@ac-termica.pl?subject='+encodeURIComponent('Zapytanie ze strony ac-termica.pl')+'&body='+encodeURIComponent(lines.join(String.fromCharCode(10)))},true)})();</script>'''
+          for p in glob.glob('**/*.html',recursive=True):
+              if '.git' in p: continue
+              t=open(p,encoding='utf-8',errors='ignore').read(); orig=t
+              t=re.sub(r'<script data-poprawki>.*?</script>','',t,flags=re.S)
+              if '</body>' in t: t=t.replace('</body>',SCRIPT+'</body>',1)
+              else: t+=SCRIPT
+              if t!=orig: open(p,'w',encoding='utf-8').write(t); print(p)
+          PY
+          python3 /tmp/poprawki.py
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          if git diff --cached --quiet; then echo 'Brak zmian'; else git commit -m 'Poprawki: mapa embed, formularz mailto, panel' && git push; fi
