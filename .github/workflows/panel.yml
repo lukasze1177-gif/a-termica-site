@@ -21,11 +21,25 @@ jobs:
         shell: bash
         run: |
           cat > /tmp/panel.py <<'PY'
-          import glob, re, os, base64, json
+          import glob, re, os, base64, json, urllib.request
           sb_url=''; sb_key=''
+          texts=[]
           for p in glob.glob('**/*.js',recursive=True):
-              if '.git' in p: continue
-              t=open(p,encoding='utf-8',errors='ignore').read()
+              if '.git' not in p:
+                  texts.append(open(p,encoding='utf-8',errors='ignore').read())
+          seen=set()
+          for page in ['https://actermica.lovable.app/','https://actermica.lovable.app/panel','https://actermica.lovable.app/auth']:
+              try:
+                  html=urllib.request.urlopen(page,timeout=30).read().decode('utf-8','ignore')
+                  texts.append(html)
+                  for src in re.findall(r'(?:src|href)="([^"]+\.js[^"]*)"',html):
+                      url=urllib.request.urljoin(page,src)
+                      if url in seen: continue
+                      seen.add(url)
+                      try: texts.append(urllib.request.urlopen(url,timeout=30).read().decode('utf-8','ignore'))
+                      except Exception as e: print('JS blad',url,e)
+              except Exception as e: print('Strona blad',page,e)
+          for t in texts:
               for jwt in re.findall(r'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+',t):
                   try:
                       payload=jwt.split('.')[1]; payload+='='*(-len(payload)%4)
@@ -34,7 +48,9 @@ jobs:
                           sb_key=jwt
                           if data.get('iss'): sb_url=data['iss'].replace('/auth/v1','')
                   except Exception: pass
-          print('Supabase:',sb_url,bool(sb_key))
+              m=re.search(r'https://[a-z0-9-]+\.supabase\.co',t)
+              if m and not sb_url: sb_url=m.group(0)
+          print('Supabase:',sb_url,bool(sb_key),'plikow',len(texts))
           wf=open('.github/workflows/poprawki.yml',encoding='utf-8').read()
           m=re.search(r"cat > /tmp/panel\.html <<'HTML'\n(.*?)\n\s*HTML\n",wf,re.S)
           if not (sb_url and sb_key and m):
