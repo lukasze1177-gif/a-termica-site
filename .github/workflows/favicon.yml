@@ -11,7 +11,7 @@ permissions:
   contents: write
 env:
   SITE_NAME: 'AC Termica'
-  DOMAIN: 'a-termica.pl'
+  DOMAIN: 'ac-termica.pl'
   INITIALS: 'AC'
   BG: '#ffffff'
   FG: '#0e7490'
@@ -44,7 +44,7 @@ jobs:
           if cands:
               im=Image.open(cands[0]).convert('RGBA')
               solid=Image.new('RGBA',im.size,bg+(255,)); solid.alpha_composite(im); im=solid.convert('RGB')
-              diff=ImageChops.difference(im,Image.new('RGB',im.size,bg))
+              diff=ImageChops.difference(im,Image.new('RGB',im.size,bg)).convert('L').point(lambda v:255 if v>24 else 0)
               bbox=diff.getbbox()
               if bbox: im=im.crop(bbox)
               side=max(im.size); canvas=Image.new('RGB',(side,side),bg)
@@ -75,14 +75,16 @@ jobs:
           repo=os.environ.get('REPO_PATH','')
           if repo:
               tags+='<script>if(location.hostname.endsWith("github.io")&&location.pathname.startsWith("/'+repo+'")){history.replaceState(null,"",location.pathname.slice('+str(len(repo)+1)+')||"/")}</script>'
-          for p in glob.glob('**/*.html',recursive=True):
+          for p in glob.glob('**/*.html',recursive=True)+glob.glob('**/*.xml',recursive=True):
               if '.git' in p: continue
               t=open(p,encoding='utf-8',errors='ignore').read(); orig=t
-              t=re.sub(r'<link[^>]+rel=["\'][^"\']*(?:icon|manifest)[^"\']*["\'][^>]*>','',t,flags=re.I)
-              t=re.sub(r'<meta[^>]+(?:property|name)=["\'](?:og:image(?::width|:height)?|twitter:image|twitter:card|theme-color)["\'][^>]*>','',t,flags=re.I)
-              if '</head>' in t: t=t.replace('</head>',tags+'</head>',1)
-              else: t=tags+t
-              if t!=orig: open(p,'w',encoding='utf-8').write(t); print('HTML:',p)
+              t=t.replace('https://a-termica.pl','https://ac-termica.pl').replace('http://a-termica.pl','https://ac-termica.pl')
+              if p.endswith('.html'):
+                  t=re.sub(r'<link[^>]+rel=["\'][^"\']*(?:icon|manifest)[^"\']*["\'][^>]*>','',t,flags=re.I)
+                  t=re.sub(r'<meta[^>]+(?:property|name)=["\'](?:og:image(?::width|:height)?|twitter:image|twitter:card|theme-color)["\'][^>]*>','',t,flags=re.I)
+                  if '</head>' in t: t=t.replace('</head>',tags+'</head>',1)
+                  else: t=tags+t
+              if t!=orig: open(p,'w',encoding='utf-8').write(t); print('Plik:',p)
           PY
           python3 /tmp/favicon.py
           git config user.name 'github-actions[bot]'
