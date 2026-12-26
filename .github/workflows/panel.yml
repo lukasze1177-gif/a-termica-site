@@ -5,7 +5,7 @@ on:
     paths:
       - '.github/workflows/panel.yml'
   workflow_run:
-    workflows: ['Poprawki mapa formularz panel', 'Kopiuj strone z Lovable']
+    workflows: ['Poprawki mapa formularz panel']
     types: [completed]
 permissions:
   contents: write
