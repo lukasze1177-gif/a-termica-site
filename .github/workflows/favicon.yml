@@ -1,3 +1,4 @@
+# Przywrocenie faviconu 2026-12-26
 name: Favicon i ikony strony
 on:
   workflow_dispatch:
